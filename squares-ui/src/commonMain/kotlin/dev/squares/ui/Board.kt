@@ -13,12 +13,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color as UiColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import dev.squares.model.Color
 import dev.squares.model.Move
 import dev.squares.model.Piece
@@ -27,14 +35,6 @@ import dev.squares.model.Position
 import dev.squares.model.Promotion
 import dev.squares.model.Square
 
-private val Light = UiColor(0xFFEEEED2)
-private val Dark = UiColor(0xFF769656)
-private val LastMoveTint = UiColor(0x66F6F669)
-private val SelectedTint = UiColor(0x8814551E)
-private val TargetTint = UiColor(0x55000000)
-
-private val PromotionBackdrop = UiColor(0x99000000)
-private val PromotionCell = UiColor(0xFFF2F2F2)
 private val PromotionChoices = listOf(PieceType.Queen, PieceType.Knight, PieceType.Rook, PieceType.Bishop)
 
 private class Drag(val from: Square, val piece: Piece, val pointer: Offset)
@@ -55,12 +55,14 @@ public fun Board(
     legalMoves: List<Move> = emptyList(),
     lastMove: Move? = null,
     perspective: Color = Color.White,
+    theme: BoardTheme = BoardTheme.BlackWhite,
     onMove: (Move) -> Unit = {},
 ) {
     val currentPosition by rememberUpdatedState(position)
     val currentMoves by rememberUpdatedState(legalMoves)
     val currentPerspective by rememberUpdatedState(perspective)
     val currentOnMove by rememberUpdatedState(onMove)
+    val textMeasurer = rememberTextMeasurer()
     var selected by remember { mutableStateOf<Square?>(null) }
     var drag by remember { mutableStateOf<Drag?>(null) }
     var promoting by remember { mutableStateOf<Promoting?>(null) }
@@ -144,27 +146,44 @@ public fun Board(
         val cell = size.width / 8f
         val dragging = drag
         val targets = selected?.let { s -> legalMoves.filter { it.from == s }.map { it.to }.toSet() } ?: emptySet()
+        val gap = theme.squareGap * cell
+        val corner = CornerRadius(theme.squareCorner * cell)
 
+        fun DrawScope.square(color: UiColor, origin: Offset) =
+            drawRoundRect(color, origin + Offset(gap / 2, gap / 2), Size(cell - gap, cell - gap), corner)
+
+        val boardShape = Path().apply {
+            addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(theme.boardCorner * cell)))
+        }
+        clipPath(boardShape) {
+        drawRect(theme.background, size = size)
         for (rank in 0..7) for (file in 0..7) {
             val square = Square(file, rank)
             val origin = topLeft(square, cell, perspective)
-            drawRect(if ((file + rank) % 2 == 0) Dark else Light, origin, Size(cell, cell))
-            if (square == lastMove?.from || square == lastMove?.to) drawRect(LastMoveTint, origin, Size(cell, cell))
-            if (square == selected) drawRect(SelectedTint, origin, Size(cell, cell))
+            square(if ((file + rank) % 2 == 0) theme.darkSquare else theme.lightSquare, origin)
+            if (theme.gridLineWidth > 0f) {
+                drawRect(theme.gridLine, origin, Size(cell, cell), style = Stroke(width = theme.gridLineWidth * cell))
+            }
+            if (square == lastMove?.from || square == lastMove?.to) square(theme.lastMove, origin)
+            if (square == selected) square(theme.selected, origin)
+            if (theme.showCoordinates) drawCoordinates(textMeasurer, theme, square, origin, cell)
 
             val piece = position[square]
-            if (piece != null && square != dragging?.from) drawPiece(piece, origin + Offset(cell / 2, cell / 2), cell)
-            if (square in targets) drawTarget(origin, cell, capture = piece != null)
+            if (piece != null && square != dragging?.from) {
+                theme.pieces.draw(this, piece, origin + Offset(cell / 2, cell / 2), cell)
+            }
+            if (square in targets) drawTarget(theme, origin, cell, capture = piece != null)
         }
-        if (dragging != null) drawPiece(dragging.piece, dragging.pointer, cell * 1.15f)
+        if (dragging != null) theme.pieces.draw(this, dragging.piece, dragging.pointer, cell * 1.15f)
 
         promoting?.let { p ->
-            drawRect(PromotionBackdrop, size = size)
+            drawRect(theme.promotionBackdrop, size = size)
             PromotionChoices.forEachIndexed { i, type ->
                 val origin = choiceOrigin(p.to, i, cell, perspective)
-                drawRect(PromotionCell, origin, Size(cell, cell))
-                drawPiece(Piece(type, p.color), origin + Offset(cell / 2, cell / 2), cell)
+                square(theme.promotionCell, origin)
+                theme.pieces.draw(this, Piece(type, p.color), origin + Offset(cell / 2, cell / 2), cell)
             }
+        }
         }
     }
 }
@@ -194,8 +213,27 @@ private fun squareAt(at: Offset, cell: Float, perspective: Color): Square? {
     return Square(file = if (white) col else 7 - col, rank = if (white) 7 - row else row)
 }
 
-private fun DrawScope.drawTarget(origin: Offset, cell: Float, capture: Boolean) {
+private fun DrawScope.drawTarget(theme: BoardTheme, origin: Offset, cell: Float, capture: Boolean) {
     val center = origin + Offset(cell / 2, cell / 2)
-    if (capture) drawCircle(TargetTint, radius = cell * 0.47f, center = center, style = Stroke(width = cell * 0.08f))
-    else drawCircle(TargetTint, radius = cell * 0.15f, center = center)
+    if (capture) drawCircle(theme.legalMove, radius = cell * 0.44f, center = center, style = Stroke(width = cell * 0.07f))
+    else drawCircle(theme.legalMove, radius = cell * 0.15f, center = center)
+}
+
+/** Rank numbers in the right-edge squares, file letters in the bottom-edge squares, whichever way the board is turned. */
+private fun DrawScope.drawCoordinates(measurer: TextMeasurer, theme: BoardTheme, square: Square, origin: Offset, cell: Float) {
+    val column = (origin.x / cell + 0.5f).toInt()
+    val row = (origin.y / cell + 0.5f).toInt()
+    val onDark = (square.file + square.rank) % 2 == 0
+    val style = TextStyle(
+        color = if (onDark) theme.coordinatesOnDark else theme.coordinatesOnLight,
+        fontSize = (cell * 0.17f).toSp(),
+    )
+    if (column == 7) {
+        val label = measurer.measure("${square.rank + 1}", style)
+        drawText(label, topLeft = origin + Offset(cell * 0.93f - label.size.width, cell * 0.05f))
+    }
+    if (row == 7) {
+        val label = measurer.measure("${'A' + square.file}", style)
+        drawText(label, topLeft = origin + Offset(cell * 0.07f, cell * 0.95f - label.size.height))
+    }
 }

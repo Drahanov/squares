@@ -2,7 +2,6 @@ package dev.squares.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color as UiColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
@@ -11,7 +10,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
-import dev.squares.model.Color
 import dev.squares.model.Piece
 import dev.squares.model.PieceType
 
@@ -51,15 +49,9 @@ private fun heightFraction(type: PieceType): Float = when (type) {
 private const val MaxWidthFraction = 0.78f
 private const val BaselineFraction = 0.89f // where the foot of a piece would sit if all pieces shared one baseline
 private const val CenteringFraction = 0.5f  // 0 = all pieces share the baseline, 1 = every piece is centred vertically
-private const val OutlineFraction = 0.022f // outline thickness, as a fraction of the square
-
-private val WhiteFill = UiColor(0xFFF4F4F2)
-private val WhiteOutline = UiColor(0xFF1B1B2E)
-private val BlackFill = UiColor(0xFF34344D)
-private val BlackOutline = UiColor(0xFF0E0E1A)
 
 /** Draws [piece] standing in the square whose middle is [center]. One shape serves both colours; only the tint changes. */
-internal fun DrawScope.drawPiece(piece: Piece, center: Offset, cell: Float) {
+internal fun DrawScope.drawVectorPiece(piece: Piece, center: Offset, cell: Float, colors: PieceColors, outlineFraction: Float) {
     val shape = shapes.getValue(piece.type)
     val bounds = shape.bounds
     val scale = minOf(cell * heightFraction(piece.type) / bounds.height, cell * MaxWidthFraction / bounds.width)
@@ -68,8 +60,7 @@ internal fun DrawScope.drawPiece(piece: Piece, center: Offset, cell: Float) {
     // Between the shared baseline and a centred piece: short pieces (pawn) rise a little, tall ones stay put.
     val foot = BaselineFraction + (0.5f + height / (2 * cell) - BaselineFraction) * CenteringFraction
     val top = center.y - cell / 2 + cell * foot - height
-    val white = piece.color == Color.White
-    val outline = cell * OutlineFraction
+    val outline = cell * outlineFraction
 
     withTransform({
         translate(left, top)
@@ -77,11 +68,13 @@ internal fun DrawScope.drawPiece(piece: Piece, center: Offset, cell: Float) {
         translate(-bounds.left, -bounds.top)
     }) {
         // Stroke is centred on the edge: draw it double width under the fill so half of it shows outside.
-        drawPath(
-            shape.path,
-            if (white) WhiteOutline else BlackOutline,
-            style = Stroke(width = 2 * outline / scale, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
-        drawPath(shape.path, if (white) WhiteFill else BlackFill)
+        if (outline > 0f) {
+            drawPath(
+                shape.path,
+                colors.outline,
+                style = Stroke(width = 2 * outline / scale, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+        drawPath(shape.path, colors.fill)
     }
 }
