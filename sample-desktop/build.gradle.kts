@@ -8,6 +8,7 @@ kotlin {
     sourceSets {
         jvmMain.dependencies {
             implementation(project(":squares-ui"))
+            implementation(project(":squares-rules"))
             implementation(compose.desktop.currentOs)
             implementation(compose.material3)
         }

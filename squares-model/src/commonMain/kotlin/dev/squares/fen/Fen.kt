@@ -6,6 +6,10 @@ import dev.squares.model.PieceType
 import dev.squares.model.Position
 import dev.squares.model.Square
 
+private const val FIELD_SEPARATOR = ' '
+private const val RANK_SEPARATOR = '/'
+private const val RANK_COUNT = 8
+
 /** FEN text <-> [Position]. Only the piece-placement field is used; turn, castling etc. are ignored. */
 public object Fen {
     public const val START: String = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -13,8 +17,8 @@ public object Fen {
     public fun startPosition(): Position = parse(START)
 
     public fun parse(fen: String): Position {
-        val ranks = fen.trim().substringBefore(' ').split('/')
-        require(ranks.size == 8) { "FEN needs 8 ranks, got ${ranks.size}" }
+        val ranks = fen.trim().substringBefore(FIELD_SEPARATOR).split(RANK_SEPARATOR)
+        require(ranks.size == RANK_COUNT) { "FEN needs 8 ranks, got ${ranks.size}" }
 
         val pieces = HashMap<Square, Piece>()
         // FEN lists rank 8 first, our rank index 7 is the top, so row i maps to rank 7 - i.
@@ -33,7 +37,7 @@ public object Fen {
 
     /** Piece-placement field only, e.g. `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR`. */
     public fun format(position: Position): String =
-        (7 downTo 0).joinToString("/") { rank ->
+        (7 downTo 0).joinToString(RANK_SEPARATOR.toString()) { rank ->
             buildString {
                 var empty = 0
                 for (file in 0..7) {
