@@ -49,7 +49,8 @@ private fun heightFraction(type: PieceType): Float = when (type) {
 }
 
 private const val MaxWidthFraction = 0.78f
-private const val BaselineFraction = 0.89f // the foot of every piece sits here, measured from the top of the square
+private const val BaselineFraction = 0.89f // where the foot of a piece would sit if all pieces shared one baseline
+private const val CenteringFraction = 0.5f  // 0 = all pieces share the baseline, 1 = every piece is centred vertically
 private const val OutlineFraction = 0.022f // outline thickness, as a fraction of the square
 
 private val WhiteFill = UiColor(0xFFF4F4F2)
@@ -63,7 +64,10 @@ internal fun DrawScope.drawPiece(piece: Piece, center: Offset, cell: Float) {
     val bounds = shape.bounds
     val scale = minOf(cell * heightFraction(piece.type) / bounds.height, cell * MaxWidthFraction / bounds.width)
     val left = center.x - bounds.width * scale / 2
-    val top = center.y - cell / 2 + cell * BaselineFraction - bounds.height * scale
+    val height = bounds.height * scale
+    // Between the shared baseline and a centred piece: short pieces (pawn) rise a little, tall ones stay put.
+    val foot = BaselineFraction + (0.5f + height / (2 * cell) - BaselineFraction) * CenteringFraction
+    val top = center.y - cell / 2 + cell * foot - height
     val white = piece.color == Color.White
     val outline = cell * OutlineFraction
 
