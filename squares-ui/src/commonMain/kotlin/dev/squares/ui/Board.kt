@@ -55,7 +55,7 @@ public fun Board(
     legalMoves: List<Move> = emptyList(),
     lastMove: Move? = null,
     perspective: Color = Color.White,
-    theme: BoardTheme = BoardTheme.BlackWhite,
+    theme: BoardTheme = BoardTheme(),
     onMove: (Move) -> Unit = {},
 ) {
     val currentPosition by rememberUpdatedState(position)

@@ -23,19 +23,12 @@ fun main() = application {
     var game by remember { mutableStateOf(Game.start()) }
     var lastMove by remember { mutableStateOf<Move?>(null) }
     var perspective by remember { mutableStateOf(Color.White) }
-    var theme by remember { mutableStateOf(themes.first().second) }
+    val theme = BoardTheme()
 
     Window(onCloseRequest = ::exitApplication, title = "squares") {
         Column(Modifier.background(theme.background)) {
             Row(Modifier.padding(8.dp)) {
                 Button(onClick = { perspective = if (perspective == Color.White) Color.Black else Color.White }) { Text("Flip") }
-            }
-            for (rowThemes in themes.chunked(5)) {
-                Row(Modifier.padding(horizontal = 8.dp)) {
-                    for ((name, t) in rowThemes) {
-                        Button(onClick = { theme = t }, modifier = Modifier.padding(end = 6.dp)) { Text(name) }
-                    }
-                }
             }
             Text(game.status.toString(), Modifier.padding(start = 12.dp, bottom = 8.dp), color = UiColor.Gray)
             Board(
