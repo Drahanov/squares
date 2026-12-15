@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,13 +33,20 @@ private val LastMoveTint = UiColor(0x66F6F669)
 private val SelectedTint = UiColor(0x8814551E)
 private val TargetTint = UiColor(0x55000000)
 
+private val PromotionBackdrop = UiColor(0x99000000)
+private val PromotionCell = UiColor(0xFFF2F2F2)
+private val PromotionChoices = listOf(PieceType.Queen, PieceType.Knight, PieceType.Rook, PieceType.Bishop)
+
 private class Drag(val from: Square, val piece: Piece, val pointer: Offset)
+
+/** A pawn reached the last rank on [to]; waiting for the user to pick one of [moves] (one per piece). */
+private class Promoting(val to: Square, val color: Color, val moves: List<Move>)
 
 /**
  * A chess board. Give it a [position] and the [legalMoves] to allow; when the user plays one
  * (tap piece, tap target, or drag), [onMove] is called. With no [legalMoves] the board is view-only.
  * The board knows no rules: update [position] yourself after [onMove].
- * A promotion becomes a queen for now.
+ * When a pawn reaches the last rank the board asks which piece to promote to, right on the board.
  */
 @Composable
 public fun Board(
@@ -55,6 +63,13 @@ public fun Board(
     val currentOnMove by rememberUpdatedState(onMove)
     var selected by remember { mutableStateOf<Square?>(null) }
     var drag by remember { mutableStateOf<Drag?>(null) }
+    var promoting by remember { mutableStateOf<Promoting?>(null) }
+
+    // A new position (move played, or changed from outside) closes anything half-done.
+    LaunchedEffect(position) {
+        selected = null
+        promoting = null
+    }
 
     // The side to move is whoever owns the pieces in legalMoves. Its pieces can be picked even without moves.
     fun canSelect(square: Square): Boolean {
@@ -64,8 +79,11 @@ public fun Board(
 
     fun play(from: Square, to: Square): Boolean {
         val candidates = currentMoves.filter { it.from == from && it.to == to }
-        val move = candidates.firstOrNull { it.promotion == Promotion.Promote(PieceType.Queen) }
-            ?: candidates.firstOrNull() ?: return false
+        val move = candidates.firstOrNull() ?: return false
+        if (move.promotion is Promotion.Promote) {
+            promoting = Promoting(to, currentPosition[from]?.color ?: return false, candidates)
+            return true
+        }
         selected = null
         currentOnMove(move)
         return true
@@ -77,6 +95,18 @@ public fun Board(
             .aspectRatio(1f)
             .pointerInput(Unit) {
                 detectTapGestures { at ->
+                    promoting?.let { p ->
+                        val choice = PromotionChoices.indices.firstOrNull { i ->
+                            val o = choiceOrigin(p.to, i, size.width / 8f, currentPerspective)
+                            at.x >= o.x && at.x < o.x + size.width / 8f && at.y >= o.y && at.y < o.y + size.width / 8f
+                        }
+                        promoting = null
+                        selected = null
+                        choice?.let { i ->
+                            p.moves.firstOrNull { it.promotion == Promotion.Promote(PromotionChoices[i]) }?.let(currentOnMove)
+                        }
+                        return@detectTapGestures
+                    }
                     val square = squareAt(at, size.width / 8f, currentPerspective) ?: return@detectTapGestures
                     val from = selected
                     selected = when {
@@ -91,7 +121,7 @@ public fun Board(
                     onDragStart = { at ->
                         val square = squareAt(at, size.width / 8f, currentPerspective)
                         val piece = square?.let { currentPosition[it] }
-                        if (square != null && piece != null && canSelect(square)) {
+                        if (promoting == null && square != null && piece != null && canSelect(square)) {
                             selected = square
                             drag = Drag(square, piece, at)
                         }
@@ -127,7 +157,23 @@ public fun Board(
             if (square in targets) drawTarget(origin, cell, capture = piece != null)
         }
         if (dragging != null) drawPiece(dragging.piece, dragging.pointer, cell * 1.15f)
+
+        promoting?.let { p ->
+            drawRect(PromotionBackdrop, size = size)
+            PromotionChoices.forEachIndexed { i, type ->
+                val origin = choiceOrigin(p.to, i, cell, perspective)
+                drawRect(PromotionCell, origin, Size(cell, cell))
+                drawPiece(Piece(type, p.color), origin + Offset(cell / 2, cell / 2), cell)
+            }
+        }
     }
+}
+
+/** Top-left of the [index]-th promotion choice: a column from the promotion square toward the middle of the board. */
+private fun choiceOrigin(to: Square, index: Int, cell: Float, perspective: Color): Offset {
+    val origin = topLeft(to, cell, perspective)
+    val atTop = origin.y < cell / 2
+    return Offset(origin.x, if (atTop) index * cell else (7 - index) * cell)
 }
 
 private fun topLeft(square: Square, cell: Float, perspective: Color): Offset {
