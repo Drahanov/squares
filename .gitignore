@@ -1,0 +1,11 @@
+
+.DS_Store
+.gradle/
+.idea/
+.kotlin/
+*.hprof
+*.iml
+*.log
+# Gradle/Kotlin/IDE/OS
+build/
+local.properties
