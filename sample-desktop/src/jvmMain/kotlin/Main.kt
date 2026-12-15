@@ -24,17 +24,23 @@ fun main() = application {
     var lastMove by remember { mutableStateOf<Move?>(null) }
     var perspective by remember { mutableStateOf(Color.White) }
     val theme = BoardTheme()
+    var showcase by remember { mutableStateOf<Showcase?>(null) }
 
     Window(onCloseRequest = ::exitApplication, title = "squares") {
         Column(Modifier.background(theme.background)) {
             Row(Modifier.padding(8.dp)) {
                 Button(onClick = { perspective = if (perspective == Color.White) Color.Black else Color.White }) { Text("Flip") }
+                Button(onClick = { showcase = null }, modifier = Modifier.padding(start = 6.dp)) { Text("Play") }
+                for (s in showcases) {
+                    Button(onClick = { showcase = s }, modifier = Modifier.padding(start = 6.dp)) { Text(s.name) }
+                }
             }
             Text(game.status.toString(), Modifier.padding(start = 12.dp, bottom = 8.dp), color = UiColor.Gray)
             Board(
-                position = game.position,
-                legalMoves = game.legalMoves,
-                lastMove = lastMove,
+                position = showcase?.position ?: game.position,
+                legalMoves = if (showcase == null) game.legalMoves else emptyList(),
+                lastMove = if (showcase == null) lastMove else showcase?.lastMove,
+                annotations = showcase?.annotations ?: emptyList(),
                 perspective = perspective,
                 theme = theme,
                 onMove = { move ->

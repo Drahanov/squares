@@ -1,5 +1,8 @@
 package dev.squares.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color as UiColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -34,8 +38,36 @@ import dev.squares.model.PieceType
 import dev.squares.model.Position
 import dev.squares.model.Promotion
 import dev.squares.model.Square
+import kotlin.math.abs
 
 private val PromotionChoices = listOf(PieceType.Queen, PieceType.Knight, PieceType.Rook, PieceType.Bishop)
+
+/** A piece sliding from [from] to [to] after the position changed. */
+private class Slide(val from: Square, val to: Square, val piece: Piece)
+
+/** What the board remembers between positions, for the slide animation. */
+private class Memory(var position: Position? = null, var skipSlide: Boolean = false)
+
+private fun distance(a: Square, b: Square) = maxOf(abs(a.file - b.file), abs(a.rank - b.rank))
+
+/** Which pieces moved between [old] and [new]. Empty for big jumps (new game, loaded position). */
+private fun findSlides(old: Position, new: Position, lastMove: Move?): List<Slide> {
+    val all = (0..7).flatMap { rank -> (0..7).map { file -> Square(file, rank) } }
+    val changed = all.filter { old[it] != new[it] }
+    if (changed.isEmpty() || changed.size > 4) return emptyList()
+    val used = mutableSetOf<Square>()
+    val slides = mutableListOf<Slide>()
+    for (to in changed) {
+        val piece = new[to] ?: continue
+        val from = changed.filter { it != to && it !in used && old[it] == piece && new[it] != piece }
+            .minByOrNull { distance(it, to) }
+            ?: lastMove?.takeIf { it.to == to && old[it.from] != null && it.from !in used }?.from // promotion: pawn becomes another piece
+            ?: continue
+        used += from
+        slides += Slide(from, to, piece)
+    }
+    return slides
+}
 
 private class Drag(val from: Square, val piece: Piece, val pointer: Offset)
 
@@ -47,6 +79,8 @@ private class Promoting(val to: Square, val color: Color, val moves: List<Move>)
  * (tap piece, tap target, or drag), [onMove] is called. With no [legalMoves] the board is view-only.
  * The board knows no rules: update [position] yourself after [onMove].
  * When a pawn reaches the last rank the board asks which piece to promote to, right on the board.
+ * Pieces slide to their new squares when [position] changes (see [BoardTheme.moveAnimationMillis]).
+ * [annotations] draws highlights, arrows and badges on top.
  */
 @Composable
 public fun Board(
@@ -54,6 +88,7 @@ public fun Board(
     modifier: Modifier = Modifier,
     legalMoves: List<Move> = emptyList(),
     lastMove: Move? = null,
+    annotations: List<BoardAnnotation> = emptyList(),
     perspective: Color = Color.White,
     theme: BoardTheme = BoardTheme(),
     onMove: (Move) -> Unit = {},
@@ -67,10 +102,21 @@ public fun Board(
     var drag by remember { mutableStateOf<Drag?>(null) }
     var promoting by remember { mutableStateOf<Promoting?>(null) }
 
-    // A new position (move played, or changed from outside) closes anything half-done.
+    val memory = remember { Memory() }
+    val slides = remember(position) {
+        val old = memory.position
+        memory.position = position
+        val skip = memory.skipSlide
+        memory.skipSlide = false
+        if (old == null || skip || theme.moveAnimationMillis <= 0) emptyList() else findSlides(old, position, lastMove)
+    }
+    val progress = remember(position) { Animatable(if (slides.isEmpty()) 1f else 0f) }
+
+    // A new position (move played, or changed from outside) closes anything half-done and slides the pieces.
     LaunchedEffect(position) {
         selected = null
         promoting = null
+        if (slides.isNotEmpty()) progress.animateTo(1f, tween(theme.moveAnimationMillis, easing = FastOutSlowInEasing))
     }
 
     // The side to move is whoever owns the pieces in legalMoves. Its pieces can be picked even without moves.
@@ -104,6 +150,7 @@ public fun Board(
                         }
                         promoting = null
                         selected = null
+                        if (choice == null) memory.skipSlide = false
                         choice?.let { i ->
                             p.moves.firstOrNull { it.promotion == Promotion.Promote(PromotionChoices[i]) }?.let(currentOnMove)
                         }
@@ -123,6 +170,7 @@ public fun Board(
                     onDragStart = { at ->
                         val square = squareAt(at, size.width / 8f, currentPerspective)
                         val piece = square?.let { currentPosition[it] }
+                        memory.skipSlide = false
                         if (promoting == null && square != null && piece != null && canSelect(square)) {
                             selected = square
                             drag = Drag(square, piece, at)
@@ -135,7 +183,7 @@ public fun Board(
                     onDragEnd = {
                         drag?.let { d ->
                             val to = squareAt(d.pointer, size.width / 8f, currentPerspective)
-                            if (to != null && to != d.from) play(d.from, to)
+                            if (to != null && to != d.from && play(d.from, to)) memory.skipSlide = true // the piece is already where it was dropped
                         }
                         drag = null
                     },
@@ -157,9 +205,10 @@ public fun Board(
         }
         clipPath(boardShape) {
         drawRect(theme.background, size = size)
+        val originOf = { square: Square -> topLeft(square, cell, perspective) }
         for (rank in 0..7) for (file in 0..7) {
             val square = Square(file, rank)
-            val origin = topLeft(square, cell, perspective)
+            val origin = originOf(square)
             square(if ((file + rank) % 2 == 0) theme.darkSquare else theme.lightSquare, origin)
             if (theme.gridLineWidth > 0f) {
                 drawRect(theme.gridLine, origin, Size(cell, cell), style = Stroke(width = theme.gridLineWidth * cell))
@@ -167,13 +216,25 @@ public fun Board(
             if (square == lastMove?.from || square == lastMove?.to) square(theme.lastMove, origin)
             if (square == selected) square(theme.selected, origin)
             if (theme.showCoordinates) drawCoordinates(textMeasurer, theme, square, origin, cell)
-
+        }
+        drawHighlights(theme, annotations, originOf, cell)
+        val sliding = if (progress.value < 1f) slides else emptyList()
+        for (rank in 0..7) for (file in 0..7) {
+            val square = Square(file, rank)
+            val origin = originOf(square)
             val piece = position[square]
-            if (piece != null && square != dragging?.from) {
+            if (piece != null && square in targets) drawCapture(theme, origin, cell)
+            if (piece != null && square != dragging?.from && sliding.none { it.to == square }) {
                 theme.pieces.draw(this, piece, origin + Offset(cell / 2, cell / 2), cell)
             }
-            if (square in targets) drawTarget(theme, origin, cell, capture = piece != null)
+            if (piece == null && square in targets) drawTarget(theme, origin, cell)
         }
+        for (s in sliding) {
+            val at = lerp(originOf(s.from), originOf(s.to), progress.value)
+            theme.pieces.draw(this, s.piece, at + Offset(cell / 2, cell / 2), cell)
+        }
+        drawArrows(textMeasurer, theme, annotations, originOf, cell)
+        drawMarks(textMeasurer, theme, annotations, originOf, cell)
         if (dragging != null) theme.pieces.draw(this, dragging.piece, dragging.pointer, cell * 1.15f)
 
         promoting?.let { p ->
@@ -213,10 +274,15 @@ private fun squareAt(at: Offset, cell: Float, perspective: Color): Square? {
     return Square(file = if (white) col else 7 - col, rank = if (white) 7 - row else row)
 }
 
-private fun DrawScope.drawTarget(theme: BoardTheme, origin: Offset, cell: Float, capture: Boolean) {
-    val center = origin + Offset(cell / 2, cell / 2)
-    if (capture) drawCircle(theme.legalMove, radius = cell * 0.44f, center = center, style = Stroke(width = cell * 0.07f))
-    else drawCircle(theme.legalMove, radius = cell * 0.15f, center = center)
+/** A free square the selected piece can go to: a small dot. */
+/** A free square the selected piece can go to: a small dot. */
+private fun DrawScope.drawTarget(theme: BoardTheme, origin: Offset, cell: Float) {
+    drawCircle(theme.legalMove, radius = cell * 0.15f, center = origin + Offset(cell / 2, cell / 2))
+}
+
+/** A square the selected piece can capture on: the whole square tinted, under the piece. */
+private fun DrawScope.drawCapture(theme: BoardTheme, origin: Offset, cell: Float) {
+    drawRect(theme.capture, origin, Size(cell, cell))
 }
 
 /** Rank numbers in the right-edge squares, file letters in the bottom-edge squares, whichever way the board is turned. */
