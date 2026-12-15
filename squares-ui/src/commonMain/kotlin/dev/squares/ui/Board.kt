@@ -148,15 +148,6 @@ private fun squareAt(at: Offset, cell: Float, perspective: Color): Square? {
     return Square(file = if (white) col else 7 - col, rank = if (white) 7 - row else row)
 }
 
-/** Placeholder piece: a disc. Real pieces replace this later. */
-private fun DrawScope.drawPiece(piece: Piece, center: Offset, cell: Float) {
-    drawCircle(
-        color = if (piece.color == Color.White) UiColor.White else UiColor(0xFF222222),
-        radius = cell * 0.36f,
-        center = center,
-    )
-}
-
 private fun DrawScope.drawTarget(origin: Offset, cell: Float, capture: Boolean) {
     val center = origin + Offset(cell / 2, cell / 2)
     if (capture) drawCircle(TargetTint, radius = cell * 0.47f, center = center, style = Stroke(width = cell * 0.08f))
