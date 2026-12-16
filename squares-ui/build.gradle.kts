@@ -15,6 +15,13 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.ui)
         }
+        val desktopTest by getting {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(project(":squares-rules"))
+                implementation(compose.desktop.currentOs)
+            }
+        }
     }
 }
 android {

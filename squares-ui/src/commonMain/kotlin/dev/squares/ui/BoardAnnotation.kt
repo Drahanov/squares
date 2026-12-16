@@ -32,7 +32,7 @@ internal fun DrawScope.drawHighlights(
     appear: (BoardAnnotation) -> Float,
 ) {
     for (a in annotations) if (a is BoardAnnotation.Highlight) {
-        val color = a.color ?: theme.highlight
+        val color = a.color ?: theme.annotations.highlight
         drawRect(color.copy(alpha = color.alpha * appear(a)), origin(a.square), Size(cell, cell))
     }
 }
@@ -77,13 +77,13 @@ internal fun DrawScope.drawArrows(
         val badgeTime = if (a.badge != null) theme.animations.badge.toFloat() else 0f
         val time = appear(a) * (arrowTime + badgeTime)
         val grown = if (time >= arrowTime) 1f else FastOutSlowInEasing.transform(time / arrowTime)
-        with(theme.arrowStyle) {
+        with(theme.annotations.arrowStyle) {
             val points = grow(listOfNotNull(start, corner, end), grown, cell * 0.75f)
-            draw(a.color ?: theme.arrow, points, theme.arrowWidth * cell, cell)
+            draw(a.color ?: theme.annotations.arrow, points, theme.annotations.arrowWidth * cell, cell)
         }
         val badgeProgress = if (badgeTime <= 0f) 1f else ((time - arrowTime) / badgeTime).coerceIn(0f, 1f)
         if (a.badge != null && time >= arrowTime) {
-            with(theme.arrowBadgeStyle) { draw(a.badge, corner ?: ((start + end) / 2f), cell, theme, measurer, badgeProgress) }
+            with(theme.annotations.arrowBadgeStyle) { draw(a.badge, corner ?: ((start + end) / 2f), cell, theme, measurer, badgeProgress) }
         }
     }
 }
@@ -94,6 +94,6 @@ internal fun DrawScope.drawMarks(
 ) {
     for (a in annotations) if (a is BoardAnnotation.Mark) {
         val at = origin(a.square) + Offset(cell * 0.85f, cell * 0.15f)
-        with(theme.badgeStyle) { draw(a.badge, at, cell, theme, measurer, appear(a)) }
+        with(theme.annotations.badgeStyle) { draw(a.badge, at, cell, theme, measurer, appear(a)) }
     }
 }

@@ -1,6 +1,9 @@
 package dev.squares.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -16,25 +19,21 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** What an effect needs to know about the board it is drawn on. */
-public class EffectScene(
-    public val move: Move,
-    public val cell: Float,
-    private val topLeftOf: (Square) -> Offset,
-) {
+internal class EffectScene(val move: Move, val cell: Float, private val topLeftOf: (Square) -> Offset) {
     /** The top-left corner of [square]. */
-    public fun origin(square: Square): Offset = topLeftOf(square)
+    fun origin(square: Square): Offset = topLeftOf(square)
 
     /** The middle of [square]. */
-    public fun center(square: Square): Offset = topLeftOf(square) + Offset(cell / 2, cell / 2)
-    public val from: Offset get() = center(move.from)
-    public val to: Offset get() = center(move.to)
+    fun center(square: Square): Offset = topLeftOf(square) + Offset(cell / 2, cell / 2)
+    val from: Offset get() = center(move.from)
+    val to: Offset get() = center(move.to)
 }
 
 /**
- * Where and how the moving piece is drawn. [lift] is how high it is above the board (0 = standing on it),
+ * Where and how a piece is drawn. [lift] is how high it is above the board (0 = standing on it),
  * which only moves its shadow further away.
  */
-public data class PiecePose(
+internal data class PiecePose(
     val center: Offset,
     val scaleX: Float = 1f,
     val scaleY: Float = 1f,
@@ -42,51 +41,43 @@ public data class PiecePose(
     val lift: Float = 0f,
 )
 
-/** A see-through copy of a piece, for trails and knocked-off pieces. */
-public data class PieceGhost(val pose: PiecePose, val alpha: Float)
-
 /**
- * A short scene for one move, for reviews and videos. Pass it to `Board(effect = ...)` together with the
- * position after [move]. Every new effect object plays once, even one for the same move as the last, so
- * create it where the move happens and keep it in state rather than building it inside a composable. Everything is drawn from the time alone, so
- * `Board(effectMillis = ...)` can show any single moment, for example to render a video frame by frame.
- *
- * The layers from bottom to top: squares, [floor], the other pieces, [shade], the moving piece, [front].
+ * A short scene for one move. Pass it to `Board(effect = ...)` together with the position after [move].
+ * Every new effect object plays once, even one for the same move as the last, so create it where the move
+ * happens and keep it in state rather than building it inside a composable.
  */
-public interface MoveEffect {
-    public val move: Move
-
+public sealed class MoveEffect(public val move: Move) {
     /** How long the whole scene lasts. */
-    public val millis: Int
+    public abstract val millis: Int
 
     /** When the piece lands; a captured piece stays on the board until then. */
-    public val impactMillis: Int
+    public abstract val impactMillis: Int
 
-    public fun pose(scene: EffectScene, time: Float): PiecePose
+    /**
+     * Holds the scene at one moment instead of playing it (null = play). Everything is drawn from the time
+     * alone, so setting this frame by frame renders a smooth video.
+     */
+    public var frozenAtMillis: Int? by mutableStateOf(null)
 
-    public fun DrawScope.floor(scene: EffectScene, time: Float) {}
+    internal abstract fun pose(scene: EffectScene, time: Float): PiecePose
 
-    public fun DrawScope.shade(scene: EffectScene, time: Float) {}
+    /** Drawn over the standing pieces and under the moving one. */
+    internal open fun DrawScope.shade(scene: EffectScene, time: Float) {}
 
-    public fun DrawScope.front(scene: EffectScene, time: Float) {}
-
-    /** Copies of the moving piece drawn under it, such as a trail. */
-    public fun echoes(scene: EffectScene, time: Float): List<PieceGhost> = emptyList()
-
-    /** Where a captured piece goes after [impactMillis]; null removes it at once. */
-    public fun victim(scene: EffectScene, time: Float): PieceGhost? = null
+    /** Drawn over everything. */
+    internal open fun DrawScope.front(scene: EffectScene, time: Float) {}
 
     /** Moves a piece that is standing on [square], other than the moving one; null leaves it alone. */
-    public fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? = null
+    internal open fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? = null
 
     /** How much the camera is zoomed in on the square the piece lands on (1 = not at all). */
-    public fun zoom(scene: EffectScene, time: Float): Float = 1f
+    internal open fun zoom(scene: EffectScene, time: Float): Float = 1f
 
     /** How far the whole board is turned, in degrees. */
-    public fun tilt(scene: EffectScene, time: Float): Float = 0f
+    internal open fun tilt(scene: EffectScene, time: Float): Float = 0f
 
     /** How far the whole board is shaken. */
-    public fun shake(scene: EffectScene, time: Float): Offset = Offset.Zero
+    internal open fun shake(scene: EffectScene, time: Float): Offset = Offset.Zero
 }
 
 /** How far [time] is between [start] and [end], from 0 to 1. */
@@ -100,14 +91,14 @@ private fun between(a: Offset, b: Offset, x: Float) = a + (b - a) * x
  * The board darkens, the piece lifts and spins once on its way over (the queen, say, or any piece), hangs for a moment, then drops heavily. The board shakes and a faint echo spreads from where it lands.
  */
 public class SpotlightEffect(
-    override val move: Move,
-    public val light: Color = Color.White,
-    public val dim: Color = Color(0xB30B0820),
-) : MoveEffect {
+    move: Move,
+    private val light: Color = Color.White,
+    private val dim: Color = Color(0xB30B0820),
+) : MoveEffect(move) {
     override val millis: Int get() = 1600
     override val impactMillis: Int get() = 850
 
-    override fun pose(scene: EffectScene, time: Float): PiecePose {
+    internal override fun pose(scene: EffectScene, time: Float): PiecePose {
         val rise = ease(phase(time, 0, 200))
         val travel = ease(phase(time, 100, 600))
         val fall = phase(time, 720, impactMillis).let { it * it * it } // gathers speed
@@ -130,18 +121,18 @@ public class SpotlightEffect(
     private fun darkness(time: Float) = phase(time, 0, 180) * (1f - phase(time, millis - 300, millis))
 
     // Flat and even: nothing glows around the piece.
-    override fun DrawScope.shade(scene: EffectScene, time: Float) {
+    internal override fun DrawScope.shade(scene: EffectScene, time: Float) {
         darken(dim, darkness(time))
     }
 
-    override fun DrawScope.front(scene: EffectScene, time: Float) {
+    internal override fun DrawScope.front(scene: EffectScene, time: Float) {
         val p = phase(time, impactMillis, impactMillis + 450)
         if (p <= 0f || p >= 1f) return
         val spread = 1f - (1f - p) * (1f - p) * (1f - p)
         drawCircle(light.copy(alpha = (1f - p) * 0.3f), scene.cell * (0.5f + 2f * spread), scene.to, style = Stroke(scene.cell * 0.08f))
     }
 
-    override fun shake(scene: EffectScene, time: Float): Offset {
+    internal override fun shake(scene: EffectScene, time: Float): Offset {
         val p = phase(time, impactMillis, impactMillis + 250)
         if (p <= 0f || p >= 1f) return Offset.Zero
         val strength = (1f - p) * scene.cell * 0.12f
@@ -154,14 +145,14 @@ public class SpotlightEffect(
  * light up one ring after another, spreading out like a heavy wave.
  */
 public class WaveEffect(
-    override val move: Move,
-    public val color: Color = Color(0xFF36E0C2),
-    public val dim: Color = Color(0xA60B0820),
-) : MoveEffect {
+    move: Move,
+    private val color: Color = Color(0xFF36E0C2),
+    private val dim: Color = Color(0xA60B0820),
+) : MoveEffect(move) {
     override val millis: Int get() = 1700
     override val impactMillis: Int get() = 480
 
-    override fun pose(scene: EffectScene, time: Float): PiecePose {
+    internal override fun pose(scene: EffectScene, time: Float): PiecePose {
         val travel = ease(phase(time, 0, 380))
         val rise = ease(phase(time, 0, 200))
         val fall = phase(time, 370, impactMillis).let { it * it * it } // gathers speed
@@ -179,7 +170,7 @@ public class WaveEffect(
     }
 
     // Drawn over the other pieces, so the light washes across them on the darkened board.
-    override fun DrawScope.shade(scene: EffectScene, time: Float) {
+    internal override fun DrawScope.shade(scene: EffectScene, time: Float) {
         darken(dim, phase(time, 0, 180) * (1f - phase(time, millis - 350, millis)))
         if (time < impactMillis) return
         val parity = (scene.move.to.file + scene.move.to.rank) % 2
@@ -195,7 +186,7 @@ public class WaveEffect(
         }
     }
 
-    override fun shake(scene: EffectScene, time: Float): Offset {
+    internal override fun shake(scene: EffectScene, time: Float): Offset {
         val p = phase(time, impactMillis, impactMillis + 260)
         if (p <= 0f || p >= 1f) return Offset.Zero
         val strength = (1f - p) * scene.cell * 0.14f
@@ -229,13 +220,13 @@ private fun EffectScene.distanceFromTarget(square: Square) =
     hypot((square.file - move.to.file).toFloat(), (square.rank - move.to.rank).toFloat())
 
 /** The piece lands and the others hop one after another, nearest first. */
-public class DominoEffect(override val move: Move) : MoveEffect {
+public class DominoEffect(move: Move) : MoveEffect(move) {
     override val millis: Int get() = 1600
     override val impactMillis: Int get() = 420
 
-    override fun pose(scene: EffectScene, time: Float): PiecePose = hop(scene, time, impactMillis)
+    internal override fun pose(scene: EffectScene, time: Float): PiecePose = hop(scene, time, impactMillis)
 
-    override fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? {
+    internal override fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? {
         val distance = scene.distanceFromTarget(square)
         val start = impactMillis + (distance * 85).toInt()
         val p = phase(time, start, start + 340)
@@ -252,17 +243,17 @@ public class DominoEffect(override val move: Move) : MoveEffect {
         )
     }
 
-    override fun shake(scene: EffectScene, time: Float): Offset = jolt(time, impactMillis, 180, scene.cell * 0.06f)
+    internal override fun shake(scene: EffectScene, time: Float): Offset = jolt(time, impactMillis, 180, scene.cell * 0.06f)
 }
 
 /** The piece slams down and shoves its neighbours away; they spring back into place. */
-public class PushEffect(override val move: Move) : MoveEffect {
+public class PushEffect(move: Move) : MoveEffect(move) {
     override val millis: Int get() = 1300
     override val impactMillis: Int get() = 420
 
-    override fun pose(scene: EffectScene, time: Float): PiecePose = hop(scene, time, impactMillis)
+    internal override fun pose(scene: EffectScene, time: Float): PiecePose = hop(scene, time, impactMillis)
 
-    override fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? {
+    internal override fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? {
         val distance = scene.distanceFromTarget(square)
         val start = impactMillis + (distance * 40).toInt()
         val p = phase(time, start, start + 550)
@@ -275,18 +266,18 @@ public class PushEffect(override val move: Move) : MoveEffect {
         return PiecePose(scene.center(square) + way * push, rotation = way.x * swing * 30f / distance)
     }
 
-    override fun shake(scene: EffectScene, time: Float): Offset = jolt(time, impactMillis, 240, scene.cell * 0.11f)
+    internal override fun shake(scene: EffectScene, time: Float): Offset = jolt(time, impactMillis, 240, scene.cell * 0.11f)
 }
 
 /** The other pieces drift off the board as if weightless, hang there, then all crash down together. */
-public class FloatEffect(override val move: Move) : MoveEffect {
+public class FloatEffect(move: Move) : MoveEffect(move) {
     override val millis: Int get() = 1800
     override val impactMillis: Int get() = 1150
 
     // The moving piece travels while the others hang, and lands with them.
-    override fun pose(scene: EffectScene, time: Float): PiecePose = hop(scene, time - 700, impactMillis - 700)
+    internal override fun pose(scene: EffectScene, time: Float): PiecePose = hop(scene, time - 700, impactMillis - 700)
 
-    override fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? {
+    internal override fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? {
         val after = phase(time, impactMillis, impactMillis + 220)
         if (after >= 1f) return null
         val seed = square.rank * 8 + square.file
@@ -307,36 +298,36 @@ public class FloatEffect(override val move: Move) : MoveEffect {
         )
     }
 
-    override fun shake(scene: EffectScene, time: Float): Offset = jolt(time, impactMillis, 260, scene.cell * 0.13f)
+    internal override fun shake(scene: EffectScene, time: Float): Offset = jolt(time, impactMillis, 260, scene.cell * 0.13f)
 }
 
 /** The camera pushes in on the move, holds while the piece comes down, hits, and pulls back out. */
-public class ZoomEffect(override val move: Move) : MoveEffect {
+public class ZoomEffect(move: Move) : MoveEffect(move) {
     override val millis: Int get() = 1700
     override val impactMillis: Int get() = 750
 
-    override fun pose(scene: EffectScene, time: Float): PiecePose = hop(scene, time - 250, impactMillis - 250)
+    internal override fun pose(scene: EffectScene, time: Float): PiecePose = hop(scene, time - 250, impactMillis - 250)
 
-    override fun zoom(scene: EffectScene, time: Float): Float {
+    internal override fun zoom(scene: EffectScene, time: Float): Float {
         val into = ease(phase(time, 0, 500))
         val punch = sin(phase(time, impactMillis, impactMillis + 220) * PI.toFloat()) * 0.18f
         val out = ease(phase(time, millis - 450, millis))
         return 1f + (0.8f * into + punch) * (1f - out)
     }
 
-    override fun shake(scene: EffectScene, time: Float): Offset = jolt(time, impactMillis, 220, scene.cell * 0.08f)
+    internal override fun shake(scene: EffectScene, time: Float): Offset = jolt(time, impactMillis, 220, scene.cell * 0.08f)
 }
 
 /** The pieces near the path lean out of the way as the piece rushes past them. */
-public class PartEffect(override val move: Move) : MoveEffect {
+public class PartEffect(move: Move) : MoveEffect(move) {
     override val millis: Int get() = 1100
     override val impactMillis: Int get() = 550
 
     private fun along(time: Float) = ease(phase(time, 80, impactMillis))
 
-    override fun pose(scene: EffectScene, time: Float): PiecePose = PiecePose(between(scene.from, scene.to, along(time)))
+    internal override fun pose(scene: EffectScene, time: Float): PiecePose = PiecePose(between(scene.from, scene.to, along(time)))
 
-    override fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? {
+    internal override fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? {
         val line = scene.to - scene.from
         val length = line.getDistance()
         val way = line / length
@@ -357,11 +348,11 @@ public class PartEffect(override val move: Move) : MoveEffect {
 }
 
 /** The board is weighed down on the side the piece lands, rocks back and forth and levels out. */
-public class SeesawEffect(override val move: Move) : MoveEffect {
+public class SeesawEffect(move: Move) : MoveEffect(move) {
     override val millis: Int get() = 1700
     override val impactMillis: Int get() = 420
 
-    override fun pose(scene: EffectScene, time: Float): PiecePose = hop(scene, time, impactMillis)
+    internal override fun pose(scene: EffectScene, time: Float): PiecePose = hop(scene, time, impactMillis)
 
     private fun swing(time: Float): Float {
         val p = phase(time, impactMillis, millis)
@@ -370,10 +361,10 @@ public class SeesawEffect(override val move: Move) : MoveEffect {
 
     private fun side() = if (move.to.file >= 4) 1f else -1f
 
-    override fun tilt(scene: EffectScene, time: Float): Float = side() * swing(time) * 9f
+    internal override fun tilt(scene: EffectScene, time: Float): Float = side() * swing(time) * 9f
 
     // Everything slides a little downhill.
-    override fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? {
+    internal override fun bystander(scene: EffectScene, square: Square, time: Float): PiecePose? {
         val slide = side() * swing(time)
         if (slide == 0f) return null
         return PiecePose(scene.center(square) + Offset(slide * scene.cell * 0.22f, 0f))

@@ -105,7 +105,7 @@ fun SampleApp() {
         }
     }
 
-    Column(Modifier.background(theme.background).fillMaxSize().safeDrawingPadding()) {
+    Column(Modifier.background(theme.colors.background).fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Button(onClick = { perspective = if (perspective == Color.White) Color.Black else Color.White }) { Text("Flip") }
             Button(onClick = { dark = !dark }) { Text(if (dark) "Light" else "Dark") }
@@ -136,7 +136,7 @@ fun SampleApp() {
                 ),
                 perspective = perspective,
                 theme = theme,
-                check = checkedKing(game),
+                checkedKing = checkedKing(game),
                 effect = effect,
                 onMove = ::play,
             )

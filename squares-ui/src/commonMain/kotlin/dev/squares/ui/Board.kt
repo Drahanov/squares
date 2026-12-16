@@ -59,13 +59,13 @@ private val PromotionChoices = listOf(PieceType.Queen, PieceType.Knight, PieceTy
 private typealias Progress = Animatable<Float, AnimationVector1D>
 
 /** A piece sliding from [from] to [to] after the position changed. */
-private class Slide(val from: Square, val to: Square, val piece: Piece)
+internal class Slide(val from: Square, val to: Square, val piece: Piece)
 
 /** A piece that is no longer on [square] because it was captured. */
-private class Captured(val square: Square, val piece: Piece)
+internal class Captured(val square: Square, val piece: Piece)
 
 /** What happened between two positions. */
-private class Change(val slides: List<Slide> = emptyList(), val captured: List<Captured> = emptyList())
+internal class Change(val slides: List<Slide> = emptyList(), val captured: List<Captured> = emptyList())
 
 /** What the board remembers between positions, for the animations. */
 private class Memory(var position: Position? = null, var skipSlide: Boolean = false)
@@ -73,7 +73,7 @@ private class Memory(var position: Position? = null, var skipSlide: Boolean = fa
 private fun distance(a: Square, b: Square) = maxOf(abs(a.file - b.file), abs(a.rank - b.rank))
 
 /** Which pieces moved and which were captured between [old] and [new]. Empty for big jumps (new game, loaded position). */
-private fun findChange(old: Position, new: Position, lastMove: Move?): Change {
+internal fun findChange(old: Position, new: Position, lastMove: Move?): Change {
     val all = (0..7).flatMap { rank -> (0..7).map { file -> Square(file, rank) } }
     val changed = all.filter { old[it] != new[it] }
     if (changed.isEmpty() || changed.size > 4) return Change()
@@ -127,11 +127,11 @@ private fun BoardAnimations.millis(annotation: BoardAnnotation) = when (annotati
  * A chess board. Give it a [position] and the [legalMoves] to allow; when the user plays one
  * (tap piece, tap target, or drag), [onMove] is called. With no [legalMoves] the board is view-only.
  * The board knows no rules: update [position] yourself after [onMove], and pass the king's square as
- * [check] when it is in check.
+ * [checkedKing] when it is in check.
  * When a pawn reaches the last rank the board asks which piece to promote to, right on the board.
  * Changes are animated, see [BoardTheme.animations].
  * [annotations] draws highlights, arrows and badges on top.
- * [effect] plays a short scene for one move, see [MoveEffect]; set [effectMillis] to hold it at one moment.
+ * [effect] plays a short scene for one move, see [MoveEffect].
  */
 @Composable
 public fun Board(
@@ -142,9 +142,8 @@ public fun Board(
     annotations: List<BoardAnnotation> = emptyList(),
     perspective: Color = Color.White,
     theme: BoardTheme = BoardTheme(),
-    check: Square? = null,
+    checkedKing: Square? = null,
     effect: MoveEffect? = null,
-    effectMillis: Int? = null,
     onMove: (Move) -> Unit = {},
 ) {
     val currentPosition by rememberUpdatedState(position)
@@ -192,7 +191,7 @@ public fun Board(
     val lastMoveFade = rememberProgress(lastMove, millis = animations.highlight)
     val liftProgress = rememberProgress(drag?.from, millis = if (drag == null) 0 else animations.lift)
     val landProgress = rememberProgress(landed, position, millis = if (landed == null) 0 else animations.lift)
-    val checkProgress = rememberProgress(check, position, millis = if (check == null) 0 else animations.check, delayMillis = animations.move)
+    val checkProgress = rememberProgress(checkedKing, position, millis = if (checkedKing == null) 0 else animations.check, delayMillis = animations.move)
     val unfold = rememberProgress(promoting, millis = if (promoting == null) 0 else animations.promotion)
 
     val effectClock = remember(effect) { Animatable(0f) }
@@ -311,11 +310,7 @@ public fun Board(
         val half = Offset(cell / 2, cell / 2)
         val dragging = drag
         val targets = selected?.let { s -> legalMoves.filter { it.from == s }.map { it.to }.toSet() } ?: emptySet()
-        val gap = theme.squareGap * cell
-        val corner = CornerRadius(theme.squareCorner * cell)
-
-        fun DrawScope.square(color: UiColor, origin: Offset) =
-            drawRoundRect(color, origin + Offset(gap / 2, gap / 2), Size(cell - gap, cell - gap), corner)
+        fun DrawScope.square(color: UiColor, origin: Offset) = drawRect(color, origin, Size(cell, cell))
 
         fun DrawScope.piece(piece: Piece, center: Offset, size: Float = 1f) {
             if (size == 1f) theme.pieces.draw(this, piece, center, cell)
@@ -323,11 +318,11 @@ public fun Board(
         }
 
         val boardShape = Path().apply {
-            addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(theme.boardCorner * cell)))
+            addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(theme.cornerRadius * cell)))
         }
         val originOf = { square: Square -> topLeft(square, cell, perspective) }
         // The effect being played right now, if any: its piece is drawn by the effect instead of the board.
-        val time = effectMillis?.toFloat() ?: effectClock.value
+        val time = effect?.frozenAtMillis?.toFloat() ?: effectClock.value
         val playing = effect?.takeIf { time < it.millis && position[it.move.to] != null }
         val scene = playing?.let { EffectScene(it.move, cell, originOf) }
         val shaken = if (playing != null && scene != null) playing.shake(scene, time) else Offset.Zero
@@ -338,7 +333,7 @@ public fun Board(
         }) { theme.pieces.draw(this, piece, pose.center, cell) }
 
         clipPath(boardShape) {
-            drawRect(theme.background, size = size)
+            drawRect(theme.colors.background, size = size)
             val zoom = if (playing != null && scene != null) playing.zoom(scene, time) else 1f
             val tilt = if (playing != null && scene != null) playing.tilt(scene, time) else 0f
             withTransform({
@@ -349,19 +344,15 @@ public fun Board(
             for (rank in 0..7) for (file in 0..7) {
                 val square = Square(file, rank)
                 val origin = originOf(square)
-                square(if ((file + rank) % 2 == 0) theme.darkSquare else theme.lightSquare, origin)
-                if (theme.gridLineWidth > 0f) {
-                    drawRect(theme.gridLine, origin, Size(cell, cell), style = Stroke(width = theme.gridLineWidth * cell))
-                }
-                if (theme.squareSheen.alpha > 0f) drawSheen(theme, origin, cell)
-                if (square == lastMove?.from || square == lastMove?.to) square(theme.lastMove.faded(lastMoveFade.value), origin)
-                if (square == selected) square(theme.selected.faded(selectionFade.value), origin)
+                square(if ((file + rank) % 2 == 0) theme.colors.darkSquare else theme.colors.lightSquare, origin)
+                if (theme.colors.sheen.alpha > 0f) drawSheen(theme, origin, cell)
+                if (square == lastMove?.from || square == lastMove?.to) square(theme.colors.lastMove.faded(lastMoveFade.value), origin)
+                if (square == selected) square(theme.colors.selected.faded(selectionFade.value), origin)
                 if (theme.showCoordinates) drawCoordinates(textMeasurer, theme, square, origin, cell)
             }
             drawHighlights(theme, annotations, originOf, cell) { appearing[it]?.value ?: 1f }
-            if (playing != null && scene != null) with(playing) { floor(scene, time) }
             val checked = checkProgress.value
-            if (check != null) drawCheck(theme.check, originOf(check), cell, checked)
+            if (checkedKing != null) drawCheck(theme.colors.check, originOf(checkedKing), cell, checked)
 
             val sliding = if (moveProgress.value < 1f) change.slides.filter { it.to != playing?.move?.to } else emptyList()
             val back = returning
@@ -369,12 +360,12 @@ public fun Board(
                 val square = Square(file, rank)
                 val origin = originOf(square)
                 val piece = position[square]
-                if (piece != null && square in targets) drawCapture(theme.capture.faded(selectionFade.value), origin, cell)
+                if (piece != null && square in targets) drawCapture(theme.colors.capture.faded(selectionFade.value), origin, cell)
                 if (piece != null && square != playing?.move?.to && square != dragging?.from && square != back?.square &&
                     sliding.none { it.to == square }
                 ) {
                     var at = origin + half
-                    if (square == check && checked > 0f && checked < 1f) {
+                    if (square == checkedKing && checked > 0f && checked < 1f) {
                         at += Offset(sin(checked * 8 * PI.toFloat()) * (1 - checked) * cell * 0.09f, 0f)
                     }
                     val settle = if (square == landed) 1f + (animations.liftScale - 1f) * (1f - landProgress.value) else 1f
@@ -386,7 +377,7 @@ public fun Board(
                     }
                 }
                 if (piece == null && square in targets) {
-                    with(theme.targetMarker) { draw(theme.legalMove.faded(selectionFade.value), origin, cell) }
+                    with(theme.targetMarker) { draw(theme.colors.legalMove.faded(selectionFade.value), origin, cell) }
                 }
             }
             if (playing != null) {
@@ -409,12 +400,6 @@ public fun Board(
             if (playing != null && scene != null && mover != null) {
                 with(playing) { shade(scene, time) }
                 val pose = playing.pose(scene, time)
-                if (time >= playing.impactMillis) {
-                    playing.victim(scene, time)?.let { ghost ->
-                        for (c in change.captured) fadedLayer(ghost.alpha) { posed(c.piece, ghost.pose) }
-                    }
-                }
-                for (ghost in playing.echoes(scene, time)) fadedLayer(ghost.alpha) { posed(mover, ghost.pose) }
                 drawGroundShadow(pose, cell)
                 posed(mover, pose)
                 with(playing) { front(scene, time) }
@@ -427,11 +412,11 @@ public fun Board(
 
             promoting?.let { p ->
                 val open = FastOutSlowInEasing.transform(unfold.value)
-                drawRect(theme.promotionBackdrop.faded(open), size = size)
+                drawRect(theme.colors.promotionBackdrop.faded(open), size = size)
                 // Drawn last to first, so the choices come out from under one another.
                 for (i in PromotionChoices.indices.reversed()) {
                     val origin = lerp(originOf(p.to), choiceOrigin(p.to, i, cell, perspective), open)
-                    square(theme.promotionCell, origin)
+                    square(theme.colors.promotionCell, origin)
                     piece(Piece(PromotionChoices[i], p.color), origin + half)
                 }
             }
@@ -494,7 +479,7 @@ private fun squareAt(at: Offset, cell: Float, perspective: Color): Square? {
 
 /** The glassy light falling on a square from above. */
 private fun DrawScope.drawSheen(theme: BoardTheme, origin: Offset, cell: Float) {
-    val brush = Brush.verticalGradient(listOf(theme.squareSheen, UiColor.Transparent), origin.y, origin.y + cell)
+    val brush = Brush.verticalGradient(listOf(theme.colors.sheen, UiColor.Transparent), origin.y, origin.y + cell)
     drawRect(brush, origin, Size(cell, cell))
 }
 
@@ -509,7 +494,7 @@ private fun DrawScope.drawCoordinates(measurer: TextMeasurer, theme: BoardTheme,
     val row = (origin.y / cell + 0.5f).toInt()
     val onDark = (square.file + square.rank) % 2 == 0
     val style = TextStyle(
-        color = if (onDark) theme.coordinatesOnDark else theme.coordinatesOnLight,
+        color = if (onDark) theme.colors.coordinatesOnDark else theme.colors.coordinatesOnLight,
         fontSize = (cell * 0.17f).toSp(),
     )
     if (column == 7) {

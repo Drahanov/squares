@@ -79,13 +79,13 @@ public fun interface BadgeStyle {
     public fun DrawScope.draw(badge: Badge, center: Offset, cell: Float, theme: BoardTheme, measurer: TextMeasurer, progress: Float)
 
     public companion object {
-        /** A small round chip in [BoardTheme.badgeFill] with a coloured sign. It shows no label. */
+        /** A small round chip in [AnnotationStyle.badgeFill] with a coloured sign. It shows no label. */
         public val Chip: BadgeStyle = BadgeStyle { badge, center, cell, theme, measurer, progress ->
             val radius = cell * 0.17f
             val at = inside(center, radius * 1.18f)
             popped(progress, at) {
-                drawCircle(theme.badgeBorder, radius * 1.18f, at)
-                drawCircle(theme.badgeFill, radius, at)
+                drawCircle(theme.annotations.badgeBorder, radius * 1.18f, at)
+                drawCircle(theme.annotations.badgeFill, radius, at)
                 drawSign(badge, badge.color, at, cell, measurer)
             }
         }
