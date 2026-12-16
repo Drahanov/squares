@@ -47,7 +47,8 @@ public data class PieceGhost(val pose: PiecePose, val alpha: Float)
 
 /**
  * A short scene for one move, for reviews and videos. Pass it to `Board(effect = ...)` together with the
- * position after [move]; a new effect object plays once. Everything is drawn from the time alone, so
+ * position after [move]. Every new effect object plays once, even one for the same move as the last, so
+ * create it where the move happens and keep it in state rather than building it inside a composable. Everything is drawn from the time alone, so
  * `Board(effectMillis = ...)` can show any single moment, for example to render a video frame by frame.
  *
  * The layers from bottom to top: squares, [floor], the other pieces, [shade], the moving piece, [front].
@@ -98,10 +99,10 @@ private fun between(a: Offset, b: Offset, x: Float) = a + (b - a) * x
 /**
  * The board darkens, the piece lifts and spins once on its way over (the queen, say, or any piece), hangs for a moment, then drops heavily. The board shakes and rings of light spread from where it lands.
  */
-public data class SpotlightEffect(
+public class SpotlightEffect(
     override val move: Move,
-    val light: Color = Color(0xFFFFC857),
-    val dim: Color = Color(0xB30B0820),
+    public val light: Color = Color(0xFFFFC857),
+    public val dim: Color = Color(0xB30B0820),
 ) : MoveEffect {
     override val millis: Int get() = 1600
     override val impactMillis: Int get() = 850
@@ -169,10 +170,10 @@ public data class SpotlightEffect(
  * The board darkens, the piece is lifted and comes down hard, and the squares of the colour it lands on
  * light up one ring after another, spreading out like a heavy wave.
  */
-public data class WaveEffect(
+public class WaveEffect(
     override val move: Move,
-    val color: Color = Color(0xFF36E0C2),
-    val dim: Color = Color(0xA60B0820),
+    public val color: Color = Color(0xFF36E0C2),
+    public val dim: Color = Color(0xA60B0820),
 ) : MoveEffect {
     override val millis: Int get() = 1700
     override val impactMillis: Int get() = 480
@@ -257,7 +258,7 @@ private fun EffectScene.distanceFromTarget(square: Square) =
     hypot((square.file - move.to.file).toFloat(), (square.rank - move.to.rank).toFloat())
 
 /** The piece lands and the others hop one after another, nearest first. */
-public data class DominoEffect(override val move: Move) : MoveEffect {
+public class DominoEffect(override val move: Move) : MoveEffect {
     override val millis: Int get() = 1600
     override val impactMillis: Int get() = 420
 
@@ -284,7 +285,7 @@ public data class DominoEffect(override val move: Move) : MoveEffect {
 }
 
 /** The piece slams down and shoves its neighbours away; they spring back into place. */
-public data class PushEffect(override val move: Move) : MoveEffect {
+public class PushEffect(override val move: Move) : MoveEffect {
     override val millis: Int get() = 1300
     override val impactMillis: Int get() = 420
 
@@ -307,7 +308,7 @@ public data class PushEffect(override val move: Move) : MoveEffect {
 }
 
 /** The other pieces drift off the board as if weightless, hang there, then all crash down together. */
-public data class FloatEffect(override val move: Move) : MoveEffect {
+public class FloatEffect(override val move: Move) : MoveEffect {
     override val millis: Int get() = 1800
     override val impactMillis: Int get() = 1150
 
@@ -339,7 +340,7 @@ public data class FloatEffect(override val move: Move) : MoveEffect {
 }
 
 /** The camera pushes in on the move, holds while the piece comes down, hits, and pulls back out. */
-public data class ZoomEffect(override val move: Move) : MoveEffect {
+public class ZoomEffect(override val move: Move) : MoveEffect {
     override val millis: Int get() = 1700
     override val impactMillis: Int get() = 750
 
@@ -356,7 +357,7 @@ public data class ZoomEffect(override val move: Move) : MoveEffect {
 }
 
 /** The pieces near the path lean out of the way as the piece rushes past them. */
-public data class PartEffect(override val move: Move) : MoveEffect {
+public class PartEffect(override val move: Move) : MoveEffect {
     override val millis: Int get() = 1100
     override val impactMillis: Int get() = 550
 
@@ -385,7 +386,7 @@ public data class PartEffect(override val move: Move) : MoveEffect {
 }
 
 /** The board is weighed down on the side the piece lands, rocks back and forth and levels out. */
-public data class SeesawEffect(override val move: Move) : MoveEffect {
+public class SeesawEffect(override val move: Move) : MoveEffect {
     override val millis: Int get() = 1700
     override val impactMillis: Int get() = 420
 
