@@ -9,6 +9,7 @@
 Android · iOS · Desktop</p>
 
 <p align="center">
+  <a href="https://central.sonatype.com/artifact/io.github.drahanov/squares-ui"><img src="https://img.shields.io/maven-central/v/io.github.drahanov/squares-ui" alt="Version on Maven Central"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="License: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Desktop-4a5a8a" alt="Platforms: Android, iOS, desktop">
   <img src="https://img.shields.io/badge/Kotlin%20Multiplatform-2.3.0-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin Multiplatform 2.3.0">
@@ -46,6 +47,17 @@ The board knows no chess rules. Those live in a separate module that you can use
 - **Rules**: standard chess, FEN, checkmate and draws, in plain Kotlin without any UI
 
 ## Quick start
+
+Add it from Maven Central:
+
+```kotlin
+commonMain.dependencies {
+    implementation("io.github.drahanov:squares-ui:0.1.1")
+    implementation("io.github.drahanov:squares-rules:0.1.1") // chess rules, optional
+}
+```
+
+Then:
 
 ```kotlin
 @Composable
@@ -99,7 +111,7 @@ The tests run with `./gradlew :squares-ui:desktopTest :squares-rules:desktopTest
 
 ## Status
 
-Early, and not published to a package repository yet, so the API may still change.
+Early (`0.x`), so the API may still change between versions.
 
 ## License
 

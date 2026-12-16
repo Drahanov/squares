@@ -8,24 +8,25 @@
 
 ## Add it to your project
 
-Squares is not published yet. Copy the `squares-model`, `squares-rules` and `squares-ui` folders into your
-project, then include them:
+Squares is on Maven Central:
 
 ```kotlin
 // settings.gradle.kts
-include(":squares-model", ":squares-rules", ":squares-ui")
+dependencyResolutionManagement {
+    repositories { google(); mavenCentral() }
+}
 ```
 
 ```kotlin
 // your module's build.gradle.kts
 commonMain.dependencies {
-    implementation(project(":squares-ui"))
-    implementation(project(":squares-rules")) // optional
+    implementation("io.github.drahanov:squares-ui:0.1.1")
+    implementation("io.github.drahanov:squares-rules:0.1.1") // chess rules, optional
 }
 ```
 
-Their build files use the version catalog, so your `gradle/libs.versions.toml` needs the plugins they name
-(`kotlinMultiplatform`, `composeMultiplatform`, `composeCompiler`, `androidLibrary`).
+In an Android-only project, put the same two lines in the usual `dependencies { }` block.
+
 Built with Kotlin 2.3.0 and Compose Multiplatform 1.9.3. Android needs API 26 or newer.
 
 ## The board
@@ -44,7 +45,7 @@ Built with Kotlin 2.3.0 and Compose Multiplatform 1.9.3. Android needs API 26 or
 | `checkedKing` | The square of a king in check |
 | `effect` | A [move effect](animations.md#move-effects) to play |
 
-The board is square and fills the width it is given. Size it with `modifier`.
+The board is square and takes the largest size that fits its space, in portrait or landscape. Size it with `modifier`.
 
 When a pawn reaches the last rank, the board asks which piece it becomes and then calls `onMove` with that move.
 
