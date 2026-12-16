@@ -9,7 +9,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -242,8 +241,7 @@ public fun Board(
 
     Canvas(
         modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
+            .aspectRatio(1f) // the largest square that fits: limited by the width, or by the height when that is shorter
             .pointerInput(Unit) {
                 detectTapGestures { at ->
                     landed = null

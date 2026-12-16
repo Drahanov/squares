@@ -1,6 +1,13 @@
 package dev.squares.ui
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -16,23 +23,36 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private const val Side = 800
-private const val Cell = Side / 8f
 
 private fun sq(name: String) = Square.parse(name)
 
 /** A board in an off-screen scene, driven by real pointer events. */
-private class TestBoard(fen: String? = null, val perspective: Color = Color.White, viewOnly: Boolean = false) {
+private class TestBoard(
+    fen: String? = null,
+    val perspective: Color = Color.White,
+    viewOnly: Boolean = false,
+    width: Int = Side,
+    height: Int = Side,
+    boardSide: Int = minOf(width, height), // how big the board is expected to end up
+    modifier: Modifier = Modifier,
+    scrolling: Boolean = false, // inside a page that scrolls, so the height has no limit
+) {
+    private val cell = boardSide / 8f
     val played = mutableListOf<Move>()
     private val game = mutableStateOf(fen?.let { Game.fromFen(it) } ?: Game.start())
     private var now = 0L
-    private val scene = ImageComposeScene(Side, Side, Density(1f)) {
-        Board(
-            position = game.value.position,
-            legalMoves = if (viewOnly) emptyList() else game.value.legalMoves,
-            perspective = perspective,
-            theme = BoardTheme(animations = BoardAnimations.None),
-            onMove = { played += it },
-        )
+    private val scene = ImageComposeScene(width, height, Density(1f)) {
+        val board = @Composable {
+            Board(
+                modifier = modifier,
+                position = game.value.position,
+                legalMoves = if (viewOnly) emptyList() else game.value.legalMoves,
+                perspective = perspective,
+                theme = BoardTheme(animations = BoardAnimations.None),
+                onMove = { played += it },
+            )
+        }
+        if (scrolling) Column(Modifier.verticalScroll(rememberScrollState())) { board() } else board()
     }
 
     init {
@@ -48,7 +68,7 @@ private class TestBoard(fen: String? = null, val perspective: Color = Color.Whit
         val square = sq(name)
         val column = if (perspective == Color.White) square.file else 7 - square.file
         val row = if (perspective == Color.White) 7 - square.rank else square.rank
-        return Offset((column + 0.5f) * Cell, (row + 0.5f) * Cell)
+        return Offset((column + 0.5f) * cell, (row + 0.5f) * cell)
     }
 
     private fun send(type: PointerEventType, position: Offset) {
@@ -86,6 +106,30 @@ class BoardTest {
         board.tap("e2")
         board.tap("e5")
         assertTrue(board.played.isEmpty())
+    }
+
+    @Test
+    fun onAWideScreenTheBoardFitsTheHeight() {
+        val board = TestBoard(width = 2 * Side, height = Side / 2)
+        board.tap("e2") // near the bottom, which is off screen if the board takes the full width
+        board.tap("e4")
+        assertEquals(listOf(Move(sq("e2"), sq("e4"))), board.played)
+    }
+
+    @Test
+    fun onATallScreenTheBoardFitsTheWidth() = playsE4(TestBoard(width = Side / 2, height = 2 * Side))
+
+    @Test
+    fun inAScrollingPageTheBoardTakesTheWidth() = playsE4(TestBoard(height = 2 * Side, boardSide = Side, scrolling = true))
+
+    @Test
+    fun aSizeGivenByTheCallerIsKept() =
+        playsE4(TestBoard(boardSide = Side / 2, modifier = Modifier.width((Side / 2).dp)))
+
+    private fun playsE4(board: TestBoard) {
+        board.tap("e2")
+        board.tap("e4")
+        assertEquals(listOf(Move(sq("e2"), sq("e4"))), board.played)
     }
 
     @Test
