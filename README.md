@@ -9,6 +9,7 @@
 Android · iOS · Desktop</p>
 
 <p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue" alt="License: Apache 2.0"></a>
   <img src="https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Desktop-4a5a8a" alt="Platforms: Android, iOS, desktop">
   <img src="https://img.shields.io/badge/Kotlin%20Multiplatform-2.3.0-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin Multiplatform 2.3.0">
   <img src="https://img.shields.io/badge/Compose%20Multiplatform-1.9.3-4285F4?logo=jetpackcompose&logoColor=white" alt="Compose Multiplatform 1.9.3">
@@ -33,6 +34,7 @@ The board knows no chess rules. Those live in a separate module that you can use
 - [Modules](#modules)
 - [Run the samples](#run-the-samples)
 - [Status](#status)
+- [License](#license)
 
 ## Features
 
@@ -98,4 +100,7 @@ The tests run with `./gradlew :squares-ui:desktopTest :squares-rules:desktopTest
 ## Status
 
 Early, and not published to a package repository yet, so the API may still change.
-No license has been chosen yet.
+
+## License
+
+[Apache License 2.0](LICENSE).
