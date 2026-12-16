@@ -1,6 +1,8 @@
 package dev.squares.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.text.TextMeasurer
@@ -25,13 +27,39 @@ public sealed interface BoardAnnotation {
     public data class Mark(val square: Square, val badge: Badge) : BoardAnnotation
 }
 
-internal fun DrawScope.drawHighlights(theme: BoardTheme, annotations: List<BoardAnnotation>, origin: (Square) -> Offset, cell: Float) {
+internal fun DrawScope.drawHighlights(
+    theme: BoardTheme, annotations: List<BoardAnnotation>, origin: (Square) -> Offset, cell: Float,
+    appear: (BoardAnnotation) -> Float,
+) {
     for (a in annotations) if (a is BoardAnnotation.Highlight) {
-        drawRect(a.color ?: theme.highlight, origin(a.square), androidx.compose.ui.geometry.Size(cell, cell))
+        val color = a.color ?: theme.highlight
+        drawRect(color.copy(alpha = color.alpha * appear(a)), origin(a.square), Size(cell, cell))
     }
 }
 
-internal fun DrawScope.drawArrows(measurer: TextMeasurer, theme: BoardTheme, annotations: List<BoardAnnotation>, origin: (Square) -> Offset, cell: Float) {
+/** The first [fraction] of the way along [points], never shorter than [shortest] so the head has room. */
+private fun grow(points: List<Offset>, fraction: Float, shortest: Float): List<Offset> {
+    if (fraction >= 1f) return points
+    val total = points.zipWithNext { a, b -> (b - a).getDistance() }.sum()
+    var left = shortest.coerceAtMost(total) + (total - shortest.coerceAtMost(total)) * fraction
+    val grown = mutableListOf(points.first())
+    for ((a, b) in points.zipWithNext()) {
+        val length = (b - a).getDistance()
+        if (left >= length) {
+            grown += b
+            left -= length
+        } else {
+            if (left > 0f) grown += a + (b - a) * (left / length)
+            break
+        }
+    }
+    return grown
+}
+
+internal fun DrawScope.drawArrows(
+    measurer: TextMeasurer, theme: BoardTheme, annotations: List<BoardAnnotation>, origin: (Square) -> Offset, cell: Float,
+    appear: (BoardAnnotation) -> Float,
+) {
     val half = Offset(cell / 2, cell / 2)
     for (a in annotations) if (a is BoardAnnotation.Arrow) {
         val start = origin(a.from) + half
@@ -44,19 +72,28 @@ internal fun DrawScope.drawArrows(measurer: TextMeasurer, theme: BoardTheme, ann
             if (dRank == 2) Offset(start.x, end.y) else Offset(end.x, start.y)
         } else null
         if (start == end) continue
+        // With a badge, the arrow grows first and the badge pops in after it.
+        val arrowTime = theme.animations.arrow.toFloat()
+        val badgeTime = if (a.badge != null) theme.animations.badge.toFloat() else 0f
+        val time = appear(a) * (arrowTime + badgeTime)
+        val grown = if (time >= arrowTime) 1f else FastOutSlowInEasing.transform(time / arrowTime)
         with(theme.arrowStyle) {
-            draw(a.color ?: theme.arrow, listOfNotNull(start, corner, end), theme.arrowWidth * cell, cell)
+            val points = grow(listOfNotNull(start, corner, end), grown, cell * 0.75f)
+            draw(a.color ?: theme.arrow, points, theme.arrowWidth * cell, cell)
         }
-        if (a.badge != null) {
-            with(theme.arrowBadgeStyle) { draw(a.badge, corner ?: ((start + end) / 2f), cell, theme, measurer) }
+        val badgeProgress = if (badgeTime <= 0f) 1f else ((time - arrowTime) / badgeTime).coerceIn(0f, 1f)
+        if (a.badge != null && time >= arrowTime) {
+            with(theme.arrowBadgeStyle) { draw(a.badge, corner ?: ((start + end) / 2f), cell, theme, measurer, badgeProgress) }
         }
     }
 }
 
 internal fun DrawScope.drawMarks(
     measurer: TextMeasurer, theme: BoardTheme, annotations: List<BoardAnnotation>, origin: (Square) -> Offset, cell: Float,
+    appear: (BoardAnnotation) -> Float,
 ) {
     for (a in annotations) if (a is BoardAnnotation.Mark) {
-        with(theme.badgeStyle) { draw(a.badge, origin(a.square) + Offset(cell * 0.85f, cell * 0.15f), cell, theme, measurer) }
+        val at = origin(a.square) + Offset(cell * 0.85f, cell * 0.15f)
+        with(theme.badgeStyle) { draw(a.badge, at, cell, theme, measurer, appear(a)) }
     }
 }

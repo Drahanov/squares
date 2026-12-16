@@ -13,7 +13,8 @@ import androidx.compose.ui.graphics.Color
  * @property gridLineWidth thickness of thin lines drawn around every square, as a fraction of a square (0 = none).
  * @property highlight default colour of [BoardAnnotation.Highlight].
  * @property arrow default colour of [BoardAnnotation.Arrow]; [arrowWidth] is its thickness as a fraction of a square.
- * @property moveAnimationMillis how long a piece slides when the position changes (0 = no animation).
+ * @property animations how long every animation takes, see [BoardAnimations].
+ * @property check glow under a king in check.
  * @property capture tint of a square the selected piece can capture on.
  * @property boardCorner corner rounding of the whole board, as a fraction of a square.
  * @property coordinatesOnLight colour of the a-h / 1-8 labels on light squares.
@@ -34,6 +35,7 @@ public data class BoardTheme(
     val legalMove: Color = Color(0x662F7BFF),
     val targetMarker: TargetMarker = TargetMarker.Square,
     val capture: Color = Color(0x66CA3431),
+    val check: Color = Color(0xB3E5636A),
     val promotionBackdrop: Color = Color(0xCC000000),
     val promotionCell: Color = Color(0xFFE4EDFC),
     val highlight: Color = Color(0x80FF5A4E),
@@ -44,7 +46,7 @@ public data class BoardTheme(
     val arrowBadgeStyle: BadgeStyle = BadgeStyle.Chip,
     val badgeFill: Color = Color.White,
     val badgeBorder: Color = Color(0x26000000),
-    val moveAnimationMillis: Int = 180,
+    val animations: BoardAnimations = BoardAnimations(),
     val showCoordinates: Boolean = true,
     val coordinatesOnLight: Color = Color(0xFF6F8CC8),
     val coordinatesOnDark: Color = Color(0xFFDCE8FF),

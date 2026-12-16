@@ -1,5 +1,6 @@
 package dev.squares.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -8,6 +9,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.text.TextMeasurer
@@ -15,6 +18,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import kotlin.math.PI
+import kotlin.math.sin
 
 /**
  * A sign on a square or an arrow: a [symbol] or an [icon] in [color], with an optional text [label] such as
@@ -65,41 +70,51 @@ public fun interface BadgeIcon {
 
 /** How a [Badge] looks. Pick a built-in one or draw your own. */
 public fun interface BadgeStyle {
-    /** Draw [badge] around [center] on a board whose squares are [cell] wide. */
-    public fun DrawScope.draw(badge: Badge, center: Offset, cell: Float, theme: BoardTheme, measurer: TextMeasurer)
+    /**
+     * Draw [badge] around [center] on a board whose squares are [cell] wide. [progress] runs from 0 to 1
+     * while the badge appears (see [BoardAnimations.badge]); ignore it to show the badge at once.
+     */
+    public fun DrawScope.draw(badge: Badge, center: Offset, cell: Float, theme: BoardTheme, measurer: TextMeasurer, progress: Float)
 
     public companion object {
         /** A small round chip in [BoardTheme.badgeFill] with a coloured sign. It shows no label. */
-        public val Chip: BadgeStyle = BadgeStyle { badge, center, cell, theme, measurer ->
+        public val Chip: BadgeStyle = BadgeStyle { badge, center, cell, theme, measurer, progress ->
             val radius = cell * 0.17f
             val at = inside(center, radius * 1.18f)
-            drawCircle(theme.badgeBorder, radius * 1.18f, at)
-            drawCircle(theme.badgeFill, radius, at)
-            drawSign(badge, badge.color, at, cell, measurer)
+            popped(progress, at) {
+                drawCircle(theme.badgeBorder, radius * 1.18f, at)
+                drawCircle(theme.badgeFill, radius, at)
+                drawSign(badge, badge.color, at, cell, measurer)
+            }
         }
 
         /**
          * A rounded square filled with the badge colour. A label sits in a pill that runs out of it to the left,
          * or to the right when there is no room.
          */
-        public val Filled: BadgeStyle = BadgeStyle { badge, center, cell, _, measurer ->
+        public val Filled: BadgeStyle = BadgeStyle { badge, center, cell, _, measurer, progress ->
             val side = cell * 0.4f
             val at = inside(center, side / 2)
             // Light colours (yellow) take dark writing and a dark rim, the others white.
             val ink = if (badge.color.luminance() > 0.4f) Color(0xFF2B2140) else Color.White
-            badge.label?.let { drawLabel(badge.color, ink, it, at, side, cell, measurer) }
+            // The chip pops in first, then the label slides out of it.
+            val slide = ((progress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+            badge.label?.let { drawLabel(badge.color, ink, it, at, side, cell, measurer, FastOutSlowInEasing.transform(slide)) }
             val corner = CornerRadius(side * 0.3f)
             val topLeft = at - Offset(side / 2, side / 2)
-            drawRoundRect(badge.color, topLeft, Size(side, side), corner)
-            drawRoundRect(ink, topLeft, Size(side, side), corner, style = Stroke(cell * 0.03f))
-            drawSign(badge, ink, at, cell, measurer)
+            popped((progress / 0.6f).coerceAtMost(1f), at) {
+                drawRoundRect(badge.color, topLeft, Size(side, side), corner)
+                drawRoundRect(ink, topLeft, Size(side, side), corner, style = Stroke(cell * 0.03f))
+                drawSign(badge, ink, at, cell, measurer)
+            }
         }
     }
 }
 
 private fun DrawScope.drawLabel(
-    color: Color, ink: Color, label: String, chip: Offset, side: Float, cell: Float, measurer: TextMeasurer,
+    color: Color, ink: Color, label: String, chip: Offset, side: Float, cell: Float, measurer: TextMeasurer, shown: Float,
 ) {
+    if (shown <= 0f) return
     val text = measurer.measure(
         label.uppercase(),
         TextStyle(color = ink, fontSize = (cell * 0.16f).toSp(), fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic),
@@ -110,10 +125,24 @@ private fun DrawScope.drawLabel(
     val toLeft = chip.x - width >= 0f
     val left = if (toLeft) chip.x - width else chip.x
     val topLeft = Offset(left, chip.y - height / 2)
-    drawRoundRect(color, topLeft, Size(width, height), CornerRadius(height / 2))
-    drawRoundRect(ink, topLeft, Size(width, height), CornerRadius(height / 2), style = Stroke(cell * 0.022f))
-    val textLeft = if (toLeft) left + pad else chip.x + side / 2 + pad * 0.6f
-    drawText(text, topLeft = Offset(textLeft, chip.y - text.size.height / 2f))
+    clipRect(
+        left = if (toLeft) chip.x - (chip.x - left + cell * 0.05f) * shown else chip.x,
+        right = if (toLeft) chip.x else chip.x + (width + cell * 0.05f) * shown,
+        top = 0f,
+        bottom = size.height,
+    ) {
+        drawRoundRect(color, topLeft, Size(width, height), CornerRadius(height / 2))
+        drawRoundRect(ink, topLeft, Size(width, height), CornerRadius(height / 2), style = Stroke(cell * 0.022f))
+        val textLeft = if (toLeft) left + pad else chip.x + side / 2 + pad * 0.6f
+        drawText(text, topLeft = Offset(textLeft, chip.y - text.size.height / 2f))
+    }
+}
+
+/** Grows [block] from nothing around [pivot], slightly past full size before it settles. */
+private fun DrawScope.popped(progress: Float, pivot: Offset, block: DrawScope.() -> Unit) {
+    if (progress <= 0f) return
+    val size = if (progress >= 1f) 1f else progress + 0.35f * sin(progress * PI.toFloat())
+    scale(size, size, pivot) { block() }
 }
 
 /** [center] moved so that something reaching [reach] around it stays on the board. */
