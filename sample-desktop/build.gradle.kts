@@ -7,6 +7,7 @@ kotlin {
     jvm()
     sourceSets {
         jvmMain.dependencies {
+            implementation(project(":sample-shared"))
             implementation(project(":squares-ui"))
             implementation(project(":squares-rules"))
             implementation(compose.desktop.currentOs)
