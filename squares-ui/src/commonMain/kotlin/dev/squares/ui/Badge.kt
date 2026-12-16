@@ -33,6 +33,8 @@ public data class Badge(
     val label: String? = null,
 ) {
     public companion object {
+        /** For the mated king. */
+        public val Checkmate: Badge = Badge("#", Color(0xFFCA3431), label = "Checkmate")
         public val Good: Badge = Badge("!", Color(0xFF2E9E5B))
         public val VeryGood: Badge = Badge("!!", Color(0xFF1B8C7E))
         public val Interesting: Badge = Badge("!?", Color(0xFF2D6BFF))

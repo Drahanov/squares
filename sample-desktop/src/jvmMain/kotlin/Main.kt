@@ -29,7 +29,9 @@ import dev.squares.ui.BoardAnimations
 import dev.squares.ui.MoveEffect
 import kotlinx.coroutines.delay
 import dev.squares.rules.Game
+import dev.squares.ui.Badge
 import dev.squares.ui.Board
+import dev.squares.ui.BoardAnnotation.Mark
 import dev.squares.ui.BoardTheme
 import dev.squares.ui.PieceStyle
 import dev.squares.ui.VectorPieces
@@ -128,8 +130,12 @@ fun main() = application {
                     legalMoves = game.legalMoves,
                     lastMove = lastMove,
                     // Annotations belong to the showcase's starting position.
-                    annotations = if (landed) showcase?.after.orEmpty()
-                    else showcase?.takeIf { game.fen == Game.fromFen(it.fen).fen }?.annotations.orEmpty(),
+                    annotations = (
+                        if (landed) showcase?.after.orEmpty()
+                        else showcase?.takeIf { game.fen == Game.fromFen(it.fen).fen }?.annotations.orEmpty()
+                        ) + listOfNotNull(
+                        checkedKing(game)?.takeIf { game.status is GameStatus.Checkmate }?.let { Mark(it, Badge.Checkmate) },
+                    ),
                     perspective = perspective,
                     theme = theme,
                     check = checkedKing(game),

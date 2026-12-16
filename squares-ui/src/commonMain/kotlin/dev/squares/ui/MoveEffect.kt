@@ -3,14 +3,14 @@ package dev.squares.ui
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import dev.squares.model.Move
 import dev.squares.model.Square
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -97,11 +97,11 @@ private fun ease(x: Float) = FastOutSlowInEasing.transform(x)
 private fun between(a: Offset, b: Offset, x: Float) = a + (b - a) * x
 
 /**
- * The board darkens, the piece lifts and spins once on its way over (the queen, say, or any piece), hangs for a moment, then drops heavily. The board shakes and rings of light spread from where it lands.
+ * The board darkens, the piece lifts and spins once on its way over (the queen, say, or any piece), hangs for a moment, then drops heavily. The board shakes and a faint echo spreads from where it lands.
  */
 public class SpotlightEffect(
     override val move: Move,
-    public val light: Color = Color(0xFFFFC857),
+    public val light: Color = Color.White,
     public val dim: Color = Color(0xB30B0820),
 ) : MoveEffect {
     override val millis: Int get() = 1600
@@ -129,33 +129,16 @@ public class SpotlightEffect(
 
     private fun darkness(time: Float) = phase(time, 0, 180) * (1f - phase(time, millis - 300, millis))
 
+    // Flat and even: nothing glows around the piece.
     override fun DrawScope.shade(scene: EffectScene, time: Float) {
-        val dark = darkness(time)
-        val at = pose(scene, time).center
-        spotlight(dim, at, scene.cell, dark)
-        glow(light.copy(alpha = 0.5f * dark), at, scene.cell * 1.5f)
-        // Embers trailing behind the queen while it travels.
-        for (i in 0 until 14) {
-            val born = 120f + i * 40f
-            val age = phase(time, born.toInt(), born.toInt() + 420)
-            if (age <= 0f || age >= 1f) continue
-            val from = pose(scene, born).center + Offset(noise(i, 3) - 0.5f, noise(i, 4) - 0.5f) * (scene.cell * 0.7f)
-            val drift = from + Offset(0f, scene.cell * 0.35f * age)
-            glow(light.copy(alpha = 0.9f * (1f - age)), drift, scene.cell * 0.12f * (1f - age * 0.5f))
-        }
+        darken(dim, darkness(time))
     }
 
     override fun DrawScope.front(scene: EffectScene, time: Float) {
-        if (time < impactMillis) return
-        glow(Color.White.copy(alpha = 0.55f * (1f - phase(time, impactMillis, impactMillis + 160))), scene.to, scene.cell * 1.4f)
-        for (i in 0 until 3) {
-            val p = phase(time, impactMillis + i * 80, impactMillis + i * 80 + 450)
-            if (p <= 0f || p >= 1f) continue
-            val spread = 1f - (1f - p) * (1f - p) * (1f - p)
-            softRing(light.copy(alpha = (1f - p) * 0.55f), scene.to, scene.cell * (0.4f + 2.8f * spread), scene.cell * (0.55f - 0.3f * p))
-        }
-        dust(scene.to, scene.cell, phase(time, impactMillis, impactMillis + 500))
-        sparks(light, scene.to, scene.cell, phase(time, impactMillis, impactMillis + 650))
+        val p = phase(time, impactMillis, impactMillis + 450)
+        if (p <= 0f || p >= 1f) return
+        val spread = 1f - (1f - p) * (1f - p) * (1f - p)
+        drawCircle(light.copy(alpha = (1f - p) * 0.3f), scene.cell * (0.5f + 2f * spread), scene.to, style = Stroke(scene.cell * 0.08f))
     }
 
     override fun shake(scene: EffectScene, time: Float): Offset {
@@ -197,11 +180,8 @@ public class WaveEffect(
 
     // Drawn over the other pieces, so the light washes across them on the darkened board.
     override fun DrawScope.shade(scene: EffectScene, time: Float) {
-        val dark = phase(time, 0, 180) * (1f - phase(time, millis - 350, millis))
-        spotlight(dim, pose(scene, time).center, scene.cell, dark)
+        darken(dim, phase(time, 0, 180) * (1f - phase(time, millis - 350, millis)))
         if (time < impactMillis) return
-        dust(scene.to, scene.cell, phase(time, impactMillis, impactMillis + 450))
-        sparks(color, scene.to, scene.cell, phase(time, impactMillis, impactMillis + 500), count = 14, salt = 5)
         val parity = (scene.move.to.file + scene.move.to.rank) % 2
         for (rank in 0..7) for (file in 0..7) {
             if ((file + rank) % 2 != parity) continue
@@ -211,16 +191,7 @@ public class WaveEffect(
             if (p <= 0f || p >= 1f) continue
             // Comes up fast and dies away slowly.
             val glow = sin(sqrt(p) * PI.toFloat())
-            val square = Square(file, rank)
-            val middle = scene.center(square)
-            // Bright in the middle of the square and soft toward its edges.
-            drawRect(
-                Brush.radialGradient(
-                    listOf(color.copy(alpha = 0.85f * glow), color.copy(alpha = 0.25f * glow)), middle, scene.cell * 0.75f,
-                ),
-                scene.origin(square), Size(scene.cell, scene.cell), blendMode = BlendMode.Screen,
-            )
-            glow(color.copy(alpha = 0.25f * glow), middle, scene.cell * 0.9f)
+            drawRect(color.copy(alpha = 0.45f * glow), scene.origin(Square(file, rank)), Size(scene.cell, scene.cell))
         }
     }
 
@@ -407,4 +378,13 @@ public class SeesawEffect(override val move: Move) : MoveEffect {
         if (slide == 0f) return null
         return PiecePose(scene.center(square) + Offset(slide * scene.cell * 0.22f, 0f))
     }
+}
+
+private fun DrawScope.darken(color: Color, amount: Float) =
+    drawRect(color.copy(alpha = color.alpha * amount), Offset(-size.width, -size.height), size * 3f)
+
+/** A repeatable "random" number from 0 to 1, so a moment always looks the same. */
+private fun noise(i: Int, salt: Int): Float {
+    val v = sin(i * 127.1f + salt * 311.7f) * 43758.55f
+    return v - floor(v)
 }
