@@ -21,6 +21,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as UiColor
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Path
@@ -213,6 +214,7 @@ public fun Board(
             if (theme.gridLineWidth > 0f) {
                 drawRect(theme.gridLine, origin, Size(cell, cell), style = Stroke(width = theme.gridLineWidth * cell))
             }
+            if (theme.squareSheen.alpha > 0f) drawSheen(theme, origin, cell)
             if (square == lastMove?.from || square == lastMove?.to) square(theme.lastMove, origin)
             if (square == selected) square(theme.selected, origin)
             if (theme.showCoordinates) drawCoordinates(textMeasurer, theme, square, origin, cell)
@@ -227,7 +229,7 @@ public fun Board(
             if (piece != null && square != dragging?.from && sliding.none { it.to == square }) {
                 theme.pieces.draw(this, piece, origin + Offset(cell / 2, cell / 2), cell)
             }
-            if (piece == null && square in targets) drawTarget(theme, origin, cell)
+            if (piece == null && square in targets) with(theme.targetMarker) { draw(theme.legalMove, origin, cell) }
         }
         for (s in sliding) {
             val at = lerp(originOf(s.from), originOf(s.to), progress.value)
@@ -274,10 +276,10 @@ private fun squareAt(at: Offset, cell: Float, perspective: Color): Square? {
     return Square(file = if (white) col else 7 - col, rank = if (white) 7 - row else row)
 }
 
-/** A free square the selected piece can go to: a small dot. */
-/** A free square the selected piece can go to: a small dot. */
-private fun DrawScope.drawTarget(theme: BoardTheme, origin: Offset, cell: Float) {
-    drawCircle(theme.legalMove, radius = cell * 0.15f, center = origin + Offset(cell / 2, cell / 2))
+/** The glassy light falling on a square from above. */
+private fun DrawScope.drawSheen(theme: BoardTheme, origin: Offset, cell: Float) {
+    val brush = Brush.verticalGradient(listOf(theme.squareSheen, UiColor.Transparent), origin.y, origin.y + cell)
+    drawRect(brush, origin, Size(cell, cell))
 }
 
 /** A square the selected piece can capture on: the whole square tinted, under the piece. */

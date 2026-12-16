@@ -3,6 +3,7 @@ import dev.squares.model.Move
 import dev.squares.model.Square
 import dev.squares.rules.Game
 import dev.squares.ui.Badge
+import dev.squares.ui.BadgeIcon
 import dev.squares.ui.BoardAnnotation
 import dev.squares.ui.BoardAnnotation.Arrow
 import dev.squares.ui.BoardAnnotation.Highlight
@@ -16,9 +17,7 @@ class Showcase(val name: String, fen: String, val lastMove: Move? = null, val an
 private fun sq(name: String) = Square.parse(name)
 private fun move(from: String, to: String) = Move(sq(from), sq(to))
 
-private val Green = Color(0xBF1B8C7E)
-private val Orange = Color(0xBFE0701F)
-private val Red = Color(0xBFCA3431)
+private val Bolt = Badge("", Color(0xFF241C35), icon = BadgeIcon.Bolt)
 
 val showcases = listOf(
     // Plans for White: straight arrows, a knight arrow, a castling hint.
@@ -26,8 +25,8 @@ val showcases = listOf(
         "Arrows",
         "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3",
         annotations = listOf(
-            Arrow(sq("c4"), sq("f7"), Orange),
-            Arrow(sq("f3"), sq("e5"), Green, Badge.Interesting),
+            Arrow(sq("c4"), sq("f7"), badge = Bolt),
+            Arrow(sq("f3"), sq("e5"), badge = Bolt),
             Arrow(sq("d2"), sq("d4")),
             Arrow(sq("e1"), sq("g1")),
         ),
@@ -38,8 +37,8 @@ val showcases = listOf(
         "r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4",
         lastMove = move("h5", "f7"),
         annotations = listOf(
-            Mark(sq("f7"), Badge.VeryGood),
-            Mark(sq("f6"), Badge.VeryPoor),
+            Mark(sq("f7"), Badge.VeryGood.copy(label = "Brilliant")),
+            Mark(sq("f6"), Badge("", Color(0xFFE8735F), icon = BadgeIcon.ThumbsDown)),
             Mark(sq("c4"), Badge.Good),
             Mark(sq("c6"), Badge.Poor),
         ),
@@ -61,10 +60,9 @@ val showcases = listOf(
         "r1bqkb1r/ppp2ppp/2n2n2/3pp1N1/2B1P3/8/PPPP1PPP/RNBQK2R w KQkq - 0 5",
         annotations = listOf(
             Highlight(sq("f7")),
-            Arrow(sq("g5"), sq("f7"), Orange),
-            Arrow(sq("c4"), sq("d5"), Green),
-            Mark(sq("g5"), Badge.Interesting),
-            Mark(sq("f7"), Badge.VeryGood),
+            Arrow(sq("g5"), sq("f7"), badge = Bolt),
+            Arrow(sq("c4"), sq("d5")),
+            Mark(sq("g5"), Badge("", Color(0xFFF2C53D), icon = BadgeIcon.Crown, label = "Knight sacrifice!")),
         ),
     ),
 )

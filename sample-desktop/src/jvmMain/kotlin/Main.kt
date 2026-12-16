@@ -1,4 +1,5 @@
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -18,18 +19,30 @@ import dev.squares.model.Move
 import dev.squares.rules.Game
 import dev.squares.ui.Board
 import dev.squares.ui.BoardTheme
+import dev.squares.ui.PieceStyle
+import dev.squares.ui.VectorPieces
 
 fun main() = application {
     var game by remember { mutableStateOf(Game.start()) }
     var lastMove by remember { mutableStateOf<Move?>(null) }
     var perspective by remember { mutableStateOf(Color.White) }
-    val theme = BoardTheme()
+    val systemDark = isSystemInDarkTheme()
+    var dark by remember { mutableStateOf(systemDark) }
+    var style by remember { mutableStateOf(PieceStyle.Playful) }
+    val base = if (dark) BoardTheme.Dark else BoardTheme()
+    val theme = base.copy(pieces = (base.pieces as VectorPieces).copy(style = style))
     var showcase by remember { mutableStateOf<Showcase?>(null) }
 
     Window(onCloseRequest = ::exitApplication, title = "squares") {
         Column(Modifier.background(theme.background)) {
             Row(Modifier.padding(8.dp)) {
-                Button(onClick = { perspective = if (perspective == Color.White) Color.Black else Color.White }) { Text("Flip") }
+                Button(onClick = { perspective = if (perspective == Color.White) Color.Black
+                else Color.White }) { Text("Flip") }
+                Button(onClick = { dark = !dark }, modifier = Modifier.padding(start = 6.dp)) { Text(if (dark) "Light" else "Dark") }
+                Button(
+                    onClick = { style = PieceStyle.entries[(style.ordinal + 1) % PieceStyle.entries.size] },
+                    modifier = Modifier.padding(start = 6.dp),
+                ) { Text(style.name) }
                 Button(onClick = { showcase = null }, modifier = Modifier.padding(start = 6.dp)) { Text("Play") }
                 for (s in showcases) {
                     Button(onClick = { showcase = s }, modifier = Modifier.padding(start = 6.dp)) { Text(s.name) }
