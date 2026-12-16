@@ -12,8 +12,10 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":squares-model"))
+            // Modifier, Color, DrawScope and @Composable appear in the public API, so users get these too.
+            api(compose.runtime)
+            api(compose.ui)
             implementation(compose.foundation)
-            implementation(compose.ui)
         }
         val desktopTest by getting {
             dependencies {
